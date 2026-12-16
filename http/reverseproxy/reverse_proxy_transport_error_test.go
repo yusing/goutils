@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"testing"
 )
 
@@ -78,5 +80,40 @@ func TestReverseProxyWithOnTransportErrorUnhandledFallsThrough(t *testing.T) {
 	}
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status code = %d, want %d", rec.Code, http.StatusBadGateway)
+	}
+}
+
+type earlyHintsThenErrorTransport struct {
+	err error
+}
+
+func (t earlyHintsThenErrorTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if trace := httptrace.ContextClientTrace(req.Context()); trace != nil && trace.Got1xxResponse != nil {
+		_ = trace.Got1xxResponse(http.StatusEarlyHints, textproto.MIMEHeader{
+			"Link": {"</style.css>; rel=preload; as=style"},
+		})
+	}
+	return nil, t.err
+}
+
+func TestReverseProxyWithOnTransportErrorSkippedAfter1xx(t *testing.T) {
+	t.Parallel()
+
+	wantErr := errors.New("unexpected EOF after 103")
+	rp := newTestReverseProxy(t, earlyHintsThenErrorTransport{err: wantErr})
+
+	called := false
+	req := httptest.NewRequest(http.MethodPost, "http://proxy.local/", nil)
+	req.Header.Set("Expect", "100-continue")
+	req = req.WithContext(WithOnTransportError(req.Context(), func(err error) bool {
+		called = true
+		return true
+	}))
+	rec := httptest.NewRecorder()
+
+	rp.ServeHTTP(rec, req)
+
+	if called {
+		t.Fatal("expected callback to be skipped after 1xx response was forwarded")
 	}
 }

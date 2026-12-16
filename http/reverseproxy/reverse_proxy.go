@@ -481,6 +481,7 @@ func (p *ReverseProxy) handler(rw http.ResponseWriter, req *http.Request) {
 	var (
 		roundTripMutex sync.Mutex
 		roundTripDone  bool
+		wrote1xx       bool
 	)
 	has1xxTrace := req.Header.Get("Expect") != ""
 	if has1xxTrace {
@@ -493,6 +494,7 @@ func (p *ReverseProxy) handler(rw http.ResponseWriter, req *http.Request) {
 					// the ResponseWriter's header map.
 					return nil
 				}
+				wrote1xx = true
 				h := rw.Header()
 				copyHeader(h, http.Header(header))
 				rw.WriteHeader(code)
@@ -519,6 +521,7 @@ retry:
 
 	roundTripMutex.Lock()
 	roundTripDone = true
+	forwarded1xx := wrote1xx
 	roundTripMutex.Unlock()
 	if err != nil {
 		if p.OnSchemeMisMatch != nil && !retriedScheme {
@@ -552,8 +555,10 @@ retry:
 			}
 		}
 	noRetry:
-		if onErr := onTransportErrorFromCtx(ctx); onErr != nil && onErr(err) {
-			return
+		if !forwarded1xx {
+			if onErr := onTransportErrorFromCtx(ctx); onErr != nil && onErr(err) {
+				return
+			}
 		}
 		p.errorHandler(rw, outreq, err, false)
 		res = newOriginUnreachableResponse(req)
