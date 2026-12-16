@@ -34,6 +34,27 @@ import (
 	"golang.org/x/net/http2"
 )
 
+type onTransportErrorKey struct{}
+
+// WithOnTransportError attaches a callback to ctx that is invoked when
+// ReverseProxy encounters a transport error before writing a response.
+// If fn returns true, ReverseProxy returns immediately without writing
+// headers or body or logging a 502 error so the caller can retry elsewhere.
+func WithOnTransportError(ctx context.Context, fn func(err error) bool) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, onTransportErrorKey{}, fn)
+}
+
+func onTransportErrorFromCtx(ctx context.Context) func(err error) bool {
+	if ctx == nil {
+		return nil
+	}
+	fn, _ := ctx.Value(onTransportErrorKey{}).(func(err error) bool)
+	return fn
+}
+
 // ProxyRequest holds inbound and outbound requests for caller-defined rewriting.
 // ReverseProxy itself does not provide a Rewrite hook.
 type ProxyRequest struct {
@@ -531,6 +552,9 @@ retry:
 			}
 		}
 	noRetry:
+		if onErr := onTransportErrorFromCtx(ctx); onErr != nil && onErr(err) {
+			return
+		}
 		p.errorHandler(rw, outreq, err, false)
 		res = newOriginUnreachableResponse(req)
 	}
