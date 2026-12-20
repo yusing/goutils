@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log"
@@ -70,11 +71,31 @@ func getServeFunc[listener any](l listener, serve func(listener) error) func() e
 	}
 }
 
+type httpErrorWriter struct {
+	logger *zerolog.Logger
+}
+
+func (w httpErrorWriter) Write(p []byte) (int, error) {
+	if bytes.HasPrefix(p, []byte("http: TLS handshake error from ")) && bytes.HasSuffix(p, []byte(": EOF\n")) {
+		w.logger.Debug().Msg(string(bytes.TrimSuffix(p, []byte("\n"))))
+		return len(p), nil
+	}
+	if envServerDebug {
+		return w.logger.Write(p)
+	}
+	return len(p), log.Output(2, string(p))
+}
+
 func setLogger[Server httpServer](srv Server, logger *zerolog.Logger) {
 	switch srv := any(srv).(type) {
 	case *http.Server:
-		srv.ErrorLog = log.New(logger, "", 0)
+		if envServerDebug || (srv.TLSConfig != nil && srv.ErrorLog == nil) {
+			srv.ErrorLog = log.New(httpErrorWriter{logger}, "", 0)
+		}
 	case *http3.Server:
+		if !envServerDebug {
+			return
+		}
 		logOpts := slogzerolog.Option{Logger: logger}
 		srv.Logger = slog.New(logOpts.NewZerologHandler())
 	}

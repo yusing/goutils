@@ -285,9 +285,7 @@ func Start[Server httpServer](task *task.Task, srv Server, optFns ...ServerStart
 		opts.logger = &log.Logger
 	}
 
-	if envServerDebug {
-		setLogger(srv, opts.logger)
-	}
+	setLogger(srv, opts.logger)
 
 	proto := proto(srv)
 	proxyProtocolPolicy := resolveProxyProtocolPolicy(opts.proxyProtocolPolicy, opts.proxyProto)

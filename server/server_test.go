@@ -1,15 +1,47 @@
 package server
 
 import (
+	"bytes"
+	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/yusing/goutils/task"
 )
 
 const shutdownWaitLimit = 2 * time.Second
+
+func TestTLSHandshakeEOFLogging(t *testing.T) {
+	var output bytes.Buffer
+	logger := zerolog.New(&output)
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.Config.TLSConfig = &tls.Config{}
+	setLogger(srv.Config, &logger)
+	srv.StartTLS()
+	defer srv.Close()
+	conn, err := net.DialTimeout("tcp", srv.Listener.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := io.Copy(io.Discard, conn); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	if !bytes.Contains(output.Bytes(), []byte(`"level":"debug"`)) ||
+		!bytes.Contains(output.Bytes(), []byte(": EOF")) {
+		t.Fatalf("missing debug handshake EOF: %s", output.String())
+	}
+}
 
 func TestStartNilServerFinishesTask(t *testing.T) {
 	t.Parallel()

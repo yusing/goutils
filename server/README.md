@@ -251,6 +251,8 @@ port, err := server.Start(root.Subtask("http", true), srv)
   and all default to `false`.
   - `HTTP3_ENABLED` is the HTTP/3 switch for `StartServer`; it does not affect
     `(*Server).Start`, which takes the switch as an argument.
+  - HTTPS servers log handshake EOF at debug level. A custom `ErrorLog`
+    keeps control when server debugging is disabled.
   - `SERVER_DEBUG` routes the `net/http` error log and the HTTP/3 logger to zerolog. An
     `DEBUG=true` enables it too (`SERVER_DEBUG || DEBUG`); test binaries have no
     special derived default.
