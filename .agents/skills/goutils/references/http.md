@@ -105,8 +105,7 @@ func handle(c *gin.Context) {
 ```
 
 - Heartbeat: the client must send a text `ping` every few seconds (the server answers `pong`).
-  The server closes the connection about 5-6 s after the last ping, so plain browser clients
-  need that loop.
+  The server closes the connection 15 to 18 seconds after the last ping.
 - Keep draining `ReadCh` (it is never closed; select on `Done()`). A stalled reader also stalls
   ping handling and drops the connection.
 - Closed reads/writes return their recorded error or `net.ErrClosed` after a clean close.

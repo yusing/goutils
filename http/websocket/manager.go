@@ -156,8 +156,8 @@ func (cm *Manager) Context() context.Context {
 	return cm.ctx
 }
 
-// Periodic writes data to the connection periodically, with deduplication.
-// If the connection is closed, the error is returned.
+// PeriodicWrite sends periodic snapshots with deduplication.
+// It returns nil on clean shutdown or the first recorded error.
 // If the write timeout is reached, ErrWriteTimeout is returned.
 func (cm *Manager) PeriodicWrite(interval time.Duration, getData func() (any, error), deduplicate ...DeduplicateFunc) error {
 	var lastData any
