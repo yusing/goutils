@@ -124,7 +124,7 @@ Incoming text and binary messages arrive on a channel with a buffer of one. The
 reader goroutine blocks while that channel is full, so a handler that never reads
 applies backpressure to the peer. The same goroutine answers heartbeat pings, so a
 handler that stops draining the channel also stops getting `pong` replies, and the
-heartbeat check closes the connection about 6 seconds later. Keep reading (or do not
+heartbeat check closes the connection after 15 to 18 seconds. Keep reading (or do not
 let the peer send data you do not consume).
 
 - `ReadCh() <-chan []byte` is the raw feed. It is never closed; always select on
@@ -189,9 +189,9 @@ This is a text message, not a WebSocket ping frame:
 - The client sends a text message whose payload is exactly `ping`.
 - The server replies with a text message `pong` (2-second write deadline) and records
   the time.
-- Every 3 seconds the server checks the last ping. If it is more than 5 seconds old
+- Every 3 seconds the server checks the last ping. If it is more than 15 seconds old
   the connection is closed (close code 1000). A client that never pings is dropped
-  about 6 seconds after the upgrade. Send a ping every 2 to 3 seconds.
+  about 15 to 18 seconds after the upgrade. Send a ping every 2 to 3 seconds.
 
 ```js
 const ws = new WebSocket("wss://example.com/ws");

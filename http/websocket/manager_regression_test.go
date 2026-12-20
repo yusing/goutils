@@ -135,6 +135,25 @@ func TestGorillaWriteDeadlineRegression(t *testing.T) {
 	}
 }
 
+func TestPeriodicWriteCloseDuringSnapshot(t *testing.T) {
+	m, _ := regressionConnectedManager(t)
+	err := m.PeriodicWrite(time.Second, func() (any, error) {
+		m.Close()
+		return "late snapshot", nil
+	})
+	if err != nil {
+		t.Fatalf("clean shutdown returned %v", err)
+	}
+
+	m, _ = regressionConnectedManager(t)
+	err = m.PeriodicWrite(time.Second, func() (any, error) {
+		return nil, net.ErrClosed
+	})
+	if !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("lost data source error: %v", err)
+	}
+}
+
 func TestPeriodicWriteDeduplicateOrderRegression(t *testing.T) {
 	m, client := regressionConnectedManager(t)
 	result := make(chan error, 1)
