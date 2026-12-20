@@ -194,7 +194,7 @@ printable ASCII.
 
 This module logs through zerolog's global logger (`github.com/rs/zerolog/log`), not
 through `goutils/logging`. Errors the proxy reports (`http proxy error`) are written
-there at a level that depends on the error: context cancellation and EOF at trace,
+at trace for EOF, cancellation, and closed sockets on canceled requests,
 deadline expiry at debug, a TLS-on-plain-HTTP hint at error, and other errors at
 error unless `httputils.IsUnexpectedError` marks them as routine disconnects.
 

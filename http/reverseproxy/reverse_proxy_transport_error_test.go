@@ -1,12 +1,18 @@
 package reverseproxy
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
 	"net/textproto"
 	"testing"
+
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 type recordingAccessLogger struct {
@@ -28,6 +34,26 @@ func (l *recordingAccessLogger) ShouldLog(*http.Request, *http.Response) bool {
 
 func (l *recordingAccessLogger) Close() error {
 	return nil
+}
+
+func TestProxyClosedSocketLogging(t *testing.T) {
+	previous := log.Logger
+	defer func() { log.Logger = previous }()
+	var output bytes.Buffer
+	log.Logger = zerolog.New(&output).Level(zerolog.ErrorLevel)
+	req := httptest.NewRequest(http.MethodGet, "/api/stream", nil)
+	ctx, cancel := context.WithCancel(req.Context())
+	cancel()
+	err := &net.OpError{Op: "read", Net: "tcp", Err: net.ErrClosed}
+	p := &ReverseProxy{}
+	p.errorHandler(httptest.NewRecorder(), req.WithContext(ctx), err, false)
+	if output.Len() != 0 {
+		t.Fatalf("logged canceled read: %s", output.String())
+	}
+	p.errorHandler(httptest.NewRecorder(), req, err, false)
+	if !bytes.Contains(output.Bytes(), []byte("http proxy error")) {
+		t.Fatal("missing live request failure")
+	}
 }
 
 func TestReverseProxyWithOnTransportErrorHandled(t *testing.T) {

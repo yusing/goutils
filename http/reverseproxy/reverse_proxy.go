@@ -280,7 +280,8 @@ func (p *ReverseProxy) errorHandler(rw http.ResponseWriter, r *http.Request, err
 		return
 	}
 	switch {
-	case errors.Is(err, context.Canceled), errors.Is(err, io.EOF):
+	case errors.Is(err, context.Canceled), errors.Is(err, io.EOF),
+		errors.Is(err, net.ErrClosed) && r.Context().Err() == context.Canceled:
 		log.Trace().Err(err).Str("url", reqURL).Msg("http proxy error")
 	case errors.Is(err, context.DeadlineExceeded):
 		log.Debug().Err(err).Str("url", reqURL).Msg("http proxy error")
